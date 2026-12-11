@@ -1,0 +1,8 @@
+{
+  "name": "BLE NeoDrive ESP32",
+  "description": "Futuristic Bluetooth controller with a neon joystick interface for precise real-time ESP32 robotic vehicle navigation and battery monitoring using BLE",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
