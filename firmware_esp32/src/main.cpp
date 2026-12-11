@@ -18,7 +18,7 @@
  *         - "M:<izq>,<der>\n"    (formato alternativo)
  *         - "<izq>,<der>\n"      (formato CSV)
  *         - "L<izq> R<der>\n"    (formato espacio)
- *       Rango esperado desde la app: -255..+255 (configurable en APP_MAX_PWM).
+ *       Rango esperado desde la app: -100..+100 (preseleccionado por defecto; configurable en APP_MAX_PWM).
  *
  *    2. Generación de PWM por hardware mediante el periférico LEDC del ESP32:
  *         - 2 canales PWM independientes (Canales 0 y 1) para ENA y ENB.
@@ -108,9 +108,9 @@ static constexpr uint32_t PWM_FREQ_HZ = 2000;
 static constexpr uint8_t  PWM_RESOLUTION_BITS = 10;
 static constexpr uint16_t PWM_MAX_DUTY        = (1U << PWM_RESOLUTION_BITS) - 1U; // 1023
 
-// Escala máxima enviada por la app Android (por defecto ±255; cambia a 100 si
-// seleccionas ±100 en la consola de protocolo de la app).
-static constexpr int APP_MAX_PWM = 255;
+// Escala máxima enviada por la app Android (por defecto ±100; cambia a 255 si
+// seleccionas ±255 en la consola de protocolo de la app).
+static constexpr int APP_MAX_PWM = 100;
 
 // Compensación mínima de arranque (stiction) para motores TT en escala 10 bits.
 static constexpr uint16_t TT_MIN_START_DUTY = 220;

@@ -174,7 +174,7 @@ fun ProtocolTerminalSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                listOf(255, 100).forEach { pwmOption ->
+                listOf(100, 255).forEach { pwmOption ->
                     val selected = uiState.maxPwm == pwmOption
                     MetallicActionButton(
                         onClick = { onSelectMaxPwm(pwmOption) },

@@ -5,7 +5,7 @@
 [![Bluetooth](https://img.shields.io/badge/Protocol-Bluetooth%20Low%20Energy%20(BLE%20NUS)-0082FC?logo=bluetooth&logoColor=white)](#)
 [![PWM](https://img.shields.io/badge/PWM-LEDC%202ch%20%7C%2010--bit%20%40%202kHz-00F0FF)](#)
 
-Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, compuesto por una **aplicación móvil Android futurista** (estética neón y chasis metálico cepillado) y un **firmware C++ en PlatformIO para ESP32-WROOM-32** comunicados mediante un servidor **BLE GATT** compatible con el perfil estándar **Nordic UART Service (NUS)**.
+Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, compuesto por una **aplicación móvil Android futurista** (estética neón y chasis metálico cepillado) y un **firmware C++ para ESP32-WROOM-32** (compatible con **Arduino IDE** y **PlatformIO**) comunicados mediante un servidor **BLE GATT** compatible con el perfil estándar **Nordic UART Service (NUS)**.
 
 > **⚡ Énfasis en BLE (Bluetooth Low Energy):**  
 > A diferencia del Bluetooth Classic (SPP), la comunicación **BLE** no requiere emparejamiento previo desde los ajustes de Android: la app escanea anuncios BLE en tiempo real, detecta automáticamente al rover mediante el UUID del servicio NUS (incluso si personalizas el nombre del robot), muestra la intensidad de señal (**RSSI en dBm**) y transmite comandos de tracción con **escritura sin respuesta (`WRITE_TYPE_NO_RESPONSE`)** a ~22 Hz mientras recibe telemetría en vivo por **notificaciones GATT**. Además, al usar BLE estándar, el firmware del ESP32 es compatible tanto con Android como con clientes BLE de **iOS (`CoreBluetooth`)** sin certificación MFi.
@@ -17,7 +17,7 @@ Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, c
 **ESP32 Rover** conecta un teléfono Android con un carrito robótico de tracción diferencial (2 motores DC tipo TT + puente H) directamente por **BLE** sin necesidad de router Wi-Fi ni servidores externos:
 
 - 📱 **App Android (`app/`)**:
-  - **Joystick Virtual Diferencial**: Calcula en tiempo real la mezcla *Arcade Drive* de los motores izquierdo y derecho (`L:<izq>,R:<der>\n`).
+  - **Joystick Virtual Diferencial**: Calcula en tiempo real la mezcla *Arcade Drive* de los motores izquierdo y derecho (`L:<izq>,R:<der>\n`, con escala `±100` preseleccionada por defecto y opción de cambiar a `±255`).
     - ⬆️ **Arriba**: Ambos motores avanzan.
     - ⬇️ **Abajo**: Ambos motores retroceden.
     - ⬅️ / ➡️ **Izquierda / Derecha**: Giro diferencial suave o pivote sobre su propio eje.
@@ -26,7 +26,7 @@ Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, c
   - **Indicador de Batería en Tiempo Real**: Barra neón segmentada que muestra la telemetría enviada por notificaciones GATT desde el ESP32 (`BAT:xx,V:x.xx`) junto al nivel de batería del teléfono.
   - **Consola ESP32, Calibración & Modos de Potencia**: Selector `50% ECO`, `75% SPORT`, `100% TURBO`, botón de paro de emergencia (**PARO**), visor TX/RX BLE en vivo y calibración por software para **invertir el giro de cada motor** e **intercambiar el motor izquierdo/derecho** sin tocar el cableado.
 
-- 🧠 **Firmware ESP32 PlatformIO (`firmware_esp32/`)**:
+- 🧠 **Firmware ESP32 (`firmware_esp32/`)**:
   - **Servidor BLE GATT (Nordic UART Service)**: Implementado con la librería nativa de Espressif (`BLEDevice.h`, `BLEServer.h`, `BLE2902.h`), MTU negociado de `128` bytes, escritura rápida con/sin respuesta y notificaciones GATT.
   - **Driver LEDC por Hardware**: 2 canales PWM independientes (`0` y `1`) para `ENA`/`ENB` a **2000 Hz** y **10 bits de resolución (`0..1023`)**, junto a 4 pines digitales (`IN1..IN4`) para controlar el sentido de giro de motores TT en puente H L298N.
   - **Compensación de arranque (*stiction*)**: Mapeo suave desde `TT_MIN_START_DUTY` hasta `1023` para vencer la fricción de los engranajes plásticos a baja velocidad.
@@ -37,7 +37,7 @@ Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, c
 
 ## ⚙️ Cómo funciona BLE dentro del código del ESP32
 
-El flujo BLE en `firmware_esp32/src/main.cpp` está diseñado para ser seguro entre tareas de FreeRTOS y mantener baja latencia en el control de motores:
+El flujo BLE en [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) está diseñado para ser seguro entre tareas de FreeRTOS y mantener baja latencia en el control de motores:
 
 1. **Inicialización del servidor GATT (`setupBleServer`)**:
    - Carga el nombre personalizado desde memoria flash no volátil (**NVS / `Preferences`**) o usa `"ESP32_ROVER"` por defecto, inicializa el stack con `BLEDevice::init(...)` y solicita `BLEDevice::setMTU(128)` para que tramas largas (como `NAME:...`) viajen en un solo paquete.
@@ -71,6 +71,14 @@ El flujo BLE en `firmware_esp32/src/main.cpp` está diseñado para ser seguro en
 
 ## 🔌 Esquema de conexiones (Hardware)
 
+<p align="center">
+  <img src="circuit/bt-rover-robot.png" alt="Diagrama de conexiones ESP32-WROOM-32, puente H L298N, motores TT, baterías 18650 2S y divisor de voltaje" width="760" />
+</p>
+
+- 🧩 **Proyecto editable de Cirkit Designer:** [Abrir archivo del circuito (`circuit/bt-rover-robot.ckt`)](circuit/bt-rover-robot.ckt) *(también disponible la versión de diagrama con fondo oscuro en [`circuit/bt-rover-robot-black.png`](circuit/bt-rover-robot-black.png))*.
+
+> ⚠️ **Aviso importante:** Este proyecto de Cirkit Designer es **público**, por lo tanto **no debe modificarse directamente**. Si deseas cambiar pines, resistencias o componentes, descarga una copia local o duplica el proyecto en tu propia cuenta de Cirkit Designer antes de realizar ediciones.
+
 | Función | Pin ESP32-WROOM-32 | Tipo / Canal LEDC | Pin Puente H (L298N) |
 | :--- | :---: | :---: | :--- |
 | 🛞 Motor Derecho Dirección A | `D12` (`GPIO 12`) | Digital `OUTPUT` | `IN1` |
@@ -88,7 +96,46 @@ El flujo BLE en `firmware_esp32/src/main.cpp` está diseñado para ser seguro en
 
 ## 🚀 Cómo se usa (Paso a paso)
 
-### Paso 1: Cargar el firmware BLE en el ESP32 con PlatformIO
+### Paso 1: Cargar el firmware BLE en el ESP32
+
+Puedes subir el código al **ESP32-WROOM-32** usando **Arduino IDE** (opción más sencilla para principiantes) o **PlatformIO**.
+
+#### Opción A: Cargar el código desde Arduino IDE (paso a paso)
+1. **Instala Arduino IDE** (se recomienda la versión **2.x** desde [arduino.cc](https://www.arduino.cc/en/software)).
+2. **Agrega el soporte para placas ESP32**:
+   - Ve a **Archivo → Preferencias** (en macOS: **Arduino IDE → Settings**).
+   - En el campo **URLs adicionales de Gestor de Tarjetas**, pega la siguiente dirección y pulsa **OK**:
+     ```text
+     https://espressif.github.io/arduino-esp32/package_esp32_index.json
+     ```
+3. **Instala el paquete `esp32`**:
+   - Abre **Herramientas → Placa → Gestor de Tarjetas…** (o el ícono de placas en la barra lateral).
+   - Busca **`esp32`** e instala **esp32 by Espressif Systems**.
+4. **Crea el sketch con el firmware**:
+   - Abre **Archivo → Nuevo Sketch** (guárdalo por ejemplo como `ESP32_Rover_BLE`).
+   - Borra todo el contenido por defecto (`setup()` y `loop()` vacíos).
+   - Copia todo el código de [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) y pégalo en el sketch.  
+   *(No necesitas instalar librerías adicionales: `BLEDevice.h`, `BLEServer.h`, `BLE2902.h` y `Preferences.h` ya vienen incluidas con el paquete oficial de Espressif).*
+5. **Configura la placa y la partición Flash (muy importante para BLE)**:
+   - **Herramientas → Placa → esp32 → `ESP32 Dev Module`**.
+   - **Herramientas → Partition Scheme → `Huge APP (3MB No OTA/1MB SPIFFS)`** *(obligatorio para que el stack BLE quepa sin errores de memoria Flash)*.
+   - **Herramientas → Upload Speed → `921600`** *(si falla la carga, bájalo a `115200`)*.
+6. **Conecta y selecciona el puerto USB**:
+   - Conecta tu ESP32 al computador con un cable USB **de datos** (no solo de carga).
+   - Selecciona el puerto en **Herramientas → Puerto** (en Windows suele ser `COM3`, `COM4`, etc.; en Linux `/dev/ttyUSB0`; en macOS `/dev/cu.usbserial-...`). Si no aparece, instala el driver USB-UART **CP2102** o **CH340** según tu placa.
+7. **Sube el programa**:
+   - Haz clic en el botón **Subir (→)**.
+   - Si en la consola inferior aparece `Connecting........_____.....` durante varios segundos, **mantén presionado el botón `BOOT`** de la placa ESP32 hasta que comience a mostrar el porcentaje de escritura (`Writing at 0x...`).
+   - *(Recordatorio: si tienes conectado el puente H y falla el inicio de carga, desconecta temporalmente el cable del pin `D12` mientras flasheas).*
+8. **Verifica que esté funcionando**:
+   - Abre **Herramientas → Monitor Serie** y selecciona **`115200` baudios** abajo a la derecha.
+   - Presiona el botón `EN` / `RST` del ESP32 y confirma que aparezca:
+     ```text
+     [BLE] Listo. Anunciando como "ESP32_ROVER" (NUS UUID: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E)
+     [LEDC] 2 canales (ENA/ENB) @ 2000 Hz, 10 bits (duty max = 1023)
+     ```
+
+#### Opción B: Cargar el código con PlatformIO
 1. Abre la carpeta `firmware_esp32/` en **VS Code con PlatformIO** (o usa la CLI `pio`).
 2. Conecta tu placa **ESP32-WROOM-32** por USB y ejecuta:
    ```bash
@@ -96,8 +143,7 @@ El flujo BLE en `firmware_esp32/src/main.cpp` está diseñado para ser seguro en
    pio run --target upload
    pio device monitor
    ```
-3. Verifica en el monitor serial que aparezca:
-   `[BLE] Listo. Anunciando como "ESP32_ROVER" (NUS UUID: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E)` y `[LEDC] 2 canales (ENA/ENB) @ 2000 Hz, 10 bits`.
+3. Verifica en el monitor serial los mismos mensajes `[BLE] Listo...` y `[LEDC] 2 canales...`.
 
 ### Paso 2: Instalar (o compilar) la App Android
 La aplicación ya se encuentra compilada y lista para instalar:
@@ -130,7 +176,7 @@ La aplicación ya se encuentra compilada y lista para instalar:
 
 - **Servicio GATT:** `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
 - **App ➡️ ESP32 — Característica RX (`6E400002-B5A3-F393-E0A9-E50E24DCCA9E`, `WRITE` / `WRITE_NR`, ~22 Hz + Keepalive 250 ms):**
-  - Por defecto: `L:<izq>,R:<der>\n` (ej. `L:210,R:255`, `L:-180,R:180`, `L:0,R:0`).
+  - Por defecto (escala `±100` preseleccionada): `L:<izq>,R:<der>\n` (ej. `L:85,R:100`, `L:-75,R:75`, `L:0,R:0`). En la pestaña **ESP32** puedes cambiar la escala a `±255` si ajustas `APP_MAX_PWM = 255` en el firmware.
   - Formatos alternativos configurables en la pestaña **ESP32**: `M:<izq>,<der>`, `<izq>,<der>`, `L<izq> R<der>`.
   - Configuración BLE persistente (NVS): `NAME:<nuevo_nombre>\n` (guarda el nombre y reinicia el ESP32) y `NAME_RESET\n` (restaura `ESP32_ROVER`).
 - **ESP32 ➡️ App — Característica TX (`6E400003-B5A3-F393-E0A9-E50E24DCCA9E`, `NOTIFY` / `READ`, cada 1000 ms):**
@@ -146,7 +192,7 @@ Una vez armado el robot y en funcionamiento, puedes realizar estas prácticas pr
 1. ⚖️ **Calibración de zona muerta y arranque (*Stiction*):**
    - Modifica `TT_MIN_START_DUTY` en `firmware_esp32/src/main.cpp` (entre `0` y `350`) y observa cómo cambia la suavidad del arranque lento usando el modo **50% ECO** de la app.
 2. 🔄 **Corrección de deriva mecánica (Trimming):**
-   - Si un motor TT gira ligeramente más rápido que el otro al ir recto (`L:255,R:255`), agrega un factor de compensación (por ejemplo `0.95f`) en `applyMotorCommands()` para que el carrito siga una línea recta perfecta.
+   - Si un motor TT gira ligeramente más rápido que el otro al ir recto (`L:100,R:100`), agrega un factor de compensación (por ejemplo `0.95f`) en `applyMotorCommands()` para que el carrito siga una línea recta perfecta.
 3. 🚧 **Sensor ultrasónico anticolisión (HC-SR04):**
    - Añade un HC-SR04 al ESP32 y bloquea el avance (`leftSpeed > 0 && rightSpeed > 0`) si detecta un obstáculo a menos de `20 cm`, enviando una alerta por notificación BLE con `sendBleNotification()` hacia el visor RX de la app.
 4. ⚡ **Perfilado de descarga de batería bajo carga:**

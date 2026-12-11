@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.map
 private val Context.roverDataStore: DataStore<Preferences> by preferencesDataStore(name = "rover_prefs")
 
 data class RoverPreferences(
-    val maxPwm: Int = 255,
+    val maxPwm: Int = 100,
     val commandFormat: CommandFormatPreset = CommandFormatPreset.L_R_COLON,
     val powerMode: PowerMode = PowerMode.TURBO,
     val lastDeviceAddress: String? = null,
@@ -44,7 +44,7 @@ class PreferencesRepository(private val context: Context) {
 
     val preferences: Flow<RoverPreferences> = context.roverDataStore.data.map { prefs ->
         RoverPreferences(
-            maxPwm = prefs[Keys.MAX_PWM] ?: 255,
+            maxPwm = prefs[Keys.MAX_PWM] ?: 100,
             commandFormat = CommandFormatPreset.fromId(prefs[Keys.COMMAND_FORMAT]),
             powerMode = PowerMode.fromId(prefs[Keys.POWER_MODE]),
             lastDeviceAddress = prefs[Keys.LAST_DEVICE_ADDRESS],

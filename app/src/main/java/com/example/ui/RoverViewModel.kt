@@ -36,7 +36,7 @@ data class RoverUiState(
     val joyX: Float = 0f,
     val joyY: Float = 0f,
     val motorCommand: MotorCommand = MotorCommand.stop(CommandFormatPreset.L_R_COLON),
-    val maxPwm: Int = 255,
+    val maxPwm: Int = 100,
     val commandFormat: CommandFormatPreset = CommandFormatPreset.L_R_COLON,
     val powerMode: PowerMode = PowerMode.TURBO,
     val battery: BatteryTelemetry = BatteryTelemetry(),
