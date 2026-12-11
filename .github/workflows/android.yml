@@ -70,7 +70,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: ESP32 Rover BLE - Último APK
+          name: esp32-rover-movile
           body: |
             APK BLE compilado automáticamente desde el último commit (`${{ github.sha }}`).
             Descarga `app-debug.apk` directamente desde tu teléfono Android para instalarlo.
