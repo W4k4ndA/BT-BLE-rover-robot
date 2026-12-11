@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ESP32 Rover</string>
+    <string name="app_name">esp32-BLE-rover-movile</string>
 
     <!-- Header & Status -->
     <string name="brand_subtitle">ROVER-MK1 // BLE</string>

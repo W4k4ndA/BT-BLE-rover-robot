@@ -55,13 +55,13 @@ jobs:
         run: gradle :app:testDebugUnitTest :app:assembleDebug
 
       - name: Renombrar APK para publicación
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/esp32-rover-movile.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/esp32-BLE-rover-movile.apk
 
       - name: Subir APK como Artifact del workflow
         uses: actions/upload-artifact@v4
         with:
-          name: esp32-rover-movile
-          path: app/build/outputs/apk/debug/esp32-rover-movile.apk
+          name: esp32-BLE-rover-movile
+          path: app/build/outputs/apk/debug/esp32-BLE-rover-movile.apk
           if-no-files-found: error
 
       - name: Actualizar etiqueta latest-apk al commit actual
@@ -73,10 +73,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: esp32-rover-movile
+          name: esp32-BLE-rover-movile
           body: |
             APK BLE compilado automáticamente desde el último commit (`${{ github.sha }}`).
-            Descarga `esp32-rover-movile.apk` directamente desde tu teléfono Android para instalarlo.
-          files: app/build/outputs/apk/debug/esp32-rover-movile.apk
+            Descarga `esp32-BLE-rover-movile.apk` directamente desde tu teléfono Android para instalarlo.
+          files: app/build/outputs/apk/debug/esp32-BLE-rover-movile.apk
           overwrite_files: true
           make_latest: true

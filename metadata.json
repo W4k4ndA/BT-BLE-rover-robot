@@ -1,5 +1,5 @@
 {
-  "name": "BLE NeoDrive ESP32",
+  "name": "esp32-BLE-rover-movile",
   "description": "Futuristic Bluetooth controller with a neon joystick interface for precise real-time ESP32 robotic vehicle navigation and battery monitoring using BLE",
   "requestFramePermissions": [],
   "majorCapabilities": [
