@@ -148,10 +148,10 @@ Puedes subir el código al **ESP32-WROOM-32** usando **Arduino IDE** (opción m�
 ### Paso 2: Instalar (o compilar) la App Android
 La aplicación ya se encuentra compilada y lista para instalar:
 1. **Desde GitHub Releases (recomendado, descarga directa):**
-   Descarga el último APK BLE generado automáticamente desde [GitHub Releases (`app-debug.apk`)](https://github.com/W4k4ndA/BT-rover-robot/releases/latest/download/app-debug.apk) o escanea este código QR directamente desde tu teléfono Android:
+   Descarga el último APK BLE generado automáticamente desde [GitHub Releases (`esp32-rover-movile.apk`)](https://github.com/W4k4ndA/BT-rover-robot/releases/latest/download/esp32-rover-movile.apk) o escanea este código QR directamente desde tu teléfono Android:
 
    <p align="center">
-     <a href="https://github.com/W4k4ndA/BT-rover-robot/releases/latest/download/app-debug.apk">
+     <a href="https://github.com/W4k4ndA/BT-rover-robot/releases/latest/download/esp32-rover-movile.apk">
        <img src="qr-descarga-apk.png" alt="QR de descarga directa del APK en GitHub Releases" width="220" />
      </a>
    </p>
