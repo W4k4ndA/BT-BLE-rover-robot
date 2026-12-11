@@ -75,10 +75,6 @@ El flujo BLE en [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) est
   <img src="circuit/bt-rover-robot.png" alt="Diagrama de conexiones ESP32-WROOM-32, puente H L298N, motores TT, baterías 18650 2S y divisor de voltaje" width="760" />
 </p>
 
-- 🧩 **Proyecto editable de Cirkit Designer:** [Abrir archivo del circuito (`circuit/bt-rover-robot.ckt`)](circuit/bt-rover-robot.ckt) *(también disponible la versión de diagrama con fondo oscuro en [`circuit/bt-rover-robot-black.png`](circuit/bt-rover-robot-black.png))*.
-
-> ⚠️ **Aviso importante:** Este proyecto de Cirkit Designer es **público**, por lo tanto **no debe modificarse directamente**. Si deseas cambiar pines, resistencias o componentes, descarga una copia local o duplica el proyecto en tu propia cuenta de Cirkit Designer antes de realizar ediciones.
-
 | Función | Pin ESP32-WROOM-32 | Tipo / Canal LEDC | Pin Puente H (L298N) |
 | :--- | :---: | :---: | :--- |
 | 🛞 Motor Derecho Dirección A | `D12` (`GPIO 12`) | Digital `OUTPUT` | `IN1` |
