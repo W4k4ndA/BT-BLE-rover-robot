@@ -67,7 +67,7 @@ jobs:
       - name: Actualizar etiqueta latest-apk al commit actual
         run: |
           git tag -f latest-apk "${{ github.sha }}"
-          git push -f origin "refs/tags/latest-apk"
+          git push -f origin "refs/tags/latest-apk" || echo "Aviso: no se pudo mover la etiqueta, continuando con el release"
 
       - name: Publicar APK en GitHub Releases (descarga directa en móvil)
         uses: softprops/action-gh-release@v2
