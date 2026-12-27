@@ -93,7 +93,7 @@ static constexpr bool    STATUS_LED_ACTIVE_LOW = true;
 //   Este firmware valida cada lectura para evitar reportar basura; si quieres telemetría
 //   continua y 100% fiable con BLE activo, mueve el cable del divisor a GPIO 0 (ADC1_CH0)
 //   y cambia PIN_BATTERY_ADC a 0.
-static constexpr uint8_t PIN_BATTERY_ADC = 5;
+static constexpr uint8_t PIN_BATTERY_ADC = 0;
 
 // ============================================================================
 // 2. CONFIGURACIÓN DEL DRIVER LEDC (PWM POR HARDWARE - 4 CANALES)
