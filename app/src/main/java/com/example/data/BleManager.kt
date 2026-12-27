@@ -42,7 +42,7 @@ import java.util.UUID
 
 /**
  * Gestor de Bluetooth Low Energy (BLE GATT) para comunicación bidireccional
- * de baja latencia con el módulo ESP32-WROOM-32 usando el perfil Nordic UART Service (NUS).
+ * de baja latencia con el módulo ESP32-C3 SuperMini usando el perfil Nordic UART Service (NUS).
  *
  * - Service UUID: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E
  * - RX Char UUID (App -> ESP32): 6E400002-B5A3-F393-E0A9-E50E24DCCA9E

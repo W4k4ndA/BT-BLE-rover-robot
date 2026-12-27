@@ -1,11 +1,11 @@
 # 🤖 ESP32 Rover — Controlador Bluetooth Low Energy (BLE) & Firmware PlatformIO
 
 [![Platform](https://img.shields.io/badge/Android-Kotlin%20%2B%20Jetpack%20Compose-3DDC84?logo=android&logoColor=white)](#)
-[![MCU](https://img.shields.io/badge/ESP32-WROOM--32%20%7C%20PlatformIO-E7352C?logo=espressif&logoColor=white)](#)
+[![MCU](https://img.shields.io/badge/ESP32--C3-SuperMini%20%7C%20TB6612FNG-E7352C?logo=espressif&logoColor=white)](#)
 [![Bluetooth](https://img.shields.io/badge/Protocol-Bluetooth%20Low%20Energy%20(BLE%20NUS)-0082FC?logo=bluetooth&logoColor=white)](#)
-[![PWM](https://img.shields.io/badge/PWM-LEDC%202ch%20%7C%2010--bit%20%40%202kHz-00F0FF)](#)
+[![PWM](https://img.shields.io/badge/PWM-LEDC%204ch%20%7C%2010--bit%20%40%202kHz-00F0FF)](#)
 
-Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, compuesto por una **aplicación móvil Android futurista** (estética neón y chasis metálico cepillado) y un **firmware C++ para ESP32-WROOM-32** (compatible con **Arduino IDE** y **PlatformIO**) comunicados mediante un servidor **BLE GATT** compatible con el perfil estándar **Nordic UART Service (NUS)**.
+Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, compuesto por una **aplicación móvil Android futurista** (`esp32-BLE-rover-movile`, estética neón y chasis metálico cepillado) y un **firmware C++ para ESP32-C3 SuperMini** con driver **SparkFun TB6612FNG** (compatible con **Arduino IDE** y **PlatformIO**) comunicados mediante un servidor **BLE GATT** compatible con el perfil estándar **Nordic UART Service (NUS)**.
 
 > **⚡ Énfasis en BLE (Bluetooth Low Energy):**  
 > A diferencia del Bluetooth Classic (SPP), la comunicación **BLE** no requiere emparejamiento previo desde los ajustes de Android: la app escanea anuncios BLE en tiempo real, detecta automáticamente al rover mediante el UUID del servicio NUS (incluso si personalizas el nombre del robot), muestra la intensidad de señal (**RSSI en dBm**) y transmite comandos de tracción con **escritura sin respuesta (`WRITE_TYPE_NO_RESPONSE`)** a ~22 Hz mientras recibe telemetría en vivo por **notificaciones GATT**. Además, al usar BLE estándar, el firmware del ESP32 es compatible tanto con Android como con clientes BLE de **iOS (`CoreBluetooth`)** sin certificación MFi.
@@ -26,12 +26,12 @@ Sistema completo de robótica móvil basado en **Bluetooth Low Energy (BLE)**, c
   - **Indicador de Batería en Tiempo Real**: Barra neón segmentada que muestra la telemetría enviada por notificaciones GATT desde el ESP32 (`BAT:xx,V:x.xx`) junto al nivel de batería del teléfono.
   - **Consola ESP32, Calibración & Modos de Potencia**: Selector `50% ECO`, `75% SPORT`, `100% TURBO`, botón de paro de emergencia (**PARO**), visor TX/RX BLE en vivo y calibración por software para **invertir el giro de cada motor** e **intercambiar el motor izquierdo/derecho** sin tocar el cableado.
 
-- 🧠 **Firmware ESP32 (`firmware_esp32/`)**:
-  - **Servidor BLE GATT (Nordic UART Service)**: Implementado con la librería nativa de Espressif (`BLEDevice.h`, `BLEServer.h`, `BLE2902.h`), MTU negociado de `128` bytes, escritura rápida con/sin respuesta y notificaciones GATT.
-  - **Driver LEDC por Hardware**: 2 canales PWM independientes (`0` y `1`) para `ENA`/`ENB` a **2000 Hz** y **10 bits de resolución (`0..1023`)**, junto a 4 pines digitales (`IN1..IN4`) para controlar el sentido de giro de motores TT en puente H L298N.
+- 🧠 **Firmware ESP32-C3 SuperMini (`firmware_esp32/`)**:
+  - **Servidor BLE GATT (Nordic UART Service)**: Implementado con la librería nativa de Espressif (`BLEDevice.h`, `BLEServer.h`, `BLE2902.h`, compatible con Bluedroid y NimBLE), MTU negociado de `128` bytes, escritura rápida con/sin respuesta y notificaciones GATT.
+  - **Driver LEDC por Hardware (4 canales)**: 4 canales PWM independientes (`0..3`) aplicados directamente a `AIN1`/`AIN2` y `BIN1`/`BIN2` a **2000 Hz** y **10 bits de resolución (`0..1023`)** para controlar el driver **SparkFun TB6612FNG** (con `PWMA`, `PWMB` y `STBY` fijos a `+5 V`).
   - **Compensación de arranque (*stiction*)**: Mapeo suave desde `TT_MIN_START_DUTY` hasta `1023` para vencer la fricción de los engranajes plásticos a baja velocidad.
-  - **Telemetría de batería por `ADC1`**: Lectura calibrada en milivoltios con filtro exponencial (EMA) evitando conflictos con `ADC2` mientras la radio BLE está activa.
-  - **Failsafe / Watchdog y Reconexión BLE**: Detiene los canales PWM y desactiva las salidas de dirección al instante ante desconexión BLE o si transcurren más de `1000 ms` sin recibir tramas en movimiento, y reinicia automáticamente el *advertising* BLE para permitir reconectar sin reiniciar el ESP32.
+  - **Telemetría de batería (`4×AA`)**: Lectura calibrada en milivoltios por divisor `100 kΩ / 47 kΩ` con filtro exponencial (EMA) y validación de muestras (`GPIO 5` coincide con el circuito; ver nota `ADC2` abajo).
+  - **Failsafe / Watchdog y Reconexión BLE**: Detiene los 4 canales PWM al instante ante desconexión BLE o si transcurren más de `1000 ms` sin recibir tramas en movimiento, y reinicia automáticamente el *advertising* BLE para permitir reconectar sin reiniciar el ESP32-C3.
 
 ---
 
@@ -52,7 +52,7 @@ El flujo BLE en [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) est
    - En cada iteración de `loop()`, `processBleInput()` extrae los bytes con `dequeueBleRxByte()`, arma la línea en `rxBuffer`, verifica si es un comando de configuración (`NAME:...` / `NAME_RESET`) o extrae las velocidades izquierda/derecha (`parseMotorCommandLine`) para aplicar el PWM con `applyMotorCommands()` y actualizar el reloj del *watchdog* (`lastCommandMs`).
 
 3. **Envío de telemetría por notificaciones (`sendBleNotification`)**:
-   - Cada `1000 ms`, `sendBatteryTelemetryIfDue()` promedia 8 lecturas calibradas del pin `GPIO 34` (`ADC1`), aplica el filtro EMA y formatea `"BAT:<pct>,V:<volts>\n"`.
+   - Cada `1000 ms`, `sendBatteryTelemetryIfDue()` promedia hasta 8 lecturas calibradas válidas del pin `GPIO 5` (o `GPIO 0` si se reubica a `ADC1`), aplica el filtro EMA y formatea `"BAT:<pct>,V:<volts>\n"` para el paquete `4×AA` (`4.00 V – 6.40 V`).
    - Cuando `deviceConnected` es `true`, `sendBleNotification()` carga esa cadena en `pTxCharacteristic->setValue(...)` y llama a `pTxCharacteristic->notify()` para enviarla instantáneamente al teléfono.
 
 4. **Gestión de conexión, desconexión y re-advertising (`RoverServerCallbacks` + `loop()`)**:
@@ -63,8 +63,8 @@ El flujo BLE en [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) est
 
 ## 🛠️ ¿Para qué sirve?
 
-- 🚀 Controlar de forma inalámbrica y de baja latencia robots móviles diferenciales con **ESP32-WROOM-32** mediante **BLE**.
-- 🎓 Aprender e impartir talleres de **robótica educativa**, **electrónica de potencia (puentes H y PWM)**, **servicios GATT/BLE** y **desarrollo Android + sistemas embebidos**.
+- 🚀 Controlar de forma inalámbrica y de baja latencia robots móviles diferenciales con **ESP32-C3 SuperMini** y **TB6612FNG** mediante **BLE**.
+- 🎓 Aprender e impartir talleres de **robótica educativa**, **electrónica de potencia (driver TB6612FNG y PWM)**, **servicios GATT/BLE** y **desarrollo Android + sistemas embebidos**.
 - 🧪 Probar y depurar tramas ASCII sobre **BLE NUS** usando la consola TX/RX integrada en la app (o herramientas BLE estándar como *nRF Connect* / *Bluefruit Connect* en Android e iOS).
 
 ---
@@ -72,29 +72,33 @@ El flujo BLE en [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) est
 ## 🔌 Esquema de conexiones (Hardware)
 
 <p align="center">
-  <img src="circuit/bt-rover-robot.png" alt="Diagrama de conexiones ESP32-WROOM-32, puente H L298N, motores TT, baterías 18650 2S y divisor de voltaje" width="760" />
+  <img src="circuit/bt-ble-rover-robot.png" alt="Diagrama de conexiones ESP32-C3 SuperMini, driver SparkFun TB6612FNG, regulador L7805CV, portapilas 4xAA y divisor de voltaje 100k/47k" width="760" />
 </p>
 
-| Función | Pin ESP32-WROOM-32 | Tipo / Canal LEDC | Pin Puente H (L298N) |
+| Señal / Función | Pin ESP32-C3 SuperMini / Fuente | Tipo / Canal LEDC | Destino (`circuit/bt-ble-circuit.ckt`) |
 | :--- | :---: | :---: | :--- |
-| 🛞 Motor Derecho Dirección A | `D12` (`GPIO 12`) | Digital `OUTPUT` | `IN1` |
-| 🛞 Motor Derecho Dirección B | `D13` (`GPIO 13`) | Digital `OUTPUT` | `IN2` |
-| ⚡ Motor Derecho Velocidad | `D26` (`GPIO 26`) | PWM Canal `0` (`LEDC`) | `ENA` *(retirar jumper)* |
-| 🛞 Motor Izquierdo Dirección A | `D14` (`GPIO 14`) | Digital `OUTPUT` | `IN3` |
-| 🛞 Motor Izquierdo Dirección B | `D27` (`GPIO 27`) | Digital `OUTPUT` | `IN4` |
-| ⚡ Motor Izquierdo Velocidad | `D25` (`GPIO 25`) | PWM Canal `1` (`LEDC`) | `ENB` *(retirar jumper)* |
-| 🔋 Sensor Batería (Divisor `100kΩ / 47kΩ`) | `D34` (`GPIO 34`) | `ADC1_CH6` | Punto medio del divisor resistivo |
-| 💡 LED Estado BLE | `D2` (`GPIO 2`) | Digital `OUTPUT` | LED integrado en la placa DevKit |
+| 🔋 Alimentación `+BATT` (`6.0 V` nom.) | `4×AA (+)` riel izquierdo | Potencia | `TB6612FNG VM`, `L7805CV IN`, `R1 (100 kΩ)` |
+| ⚡ Alimentación `+5 V` regulada | `L7805CV OUT` | Lógica regulada | `ESP32-C3 5V`, `TB6612FNG VCC / STBY / PWMA / PWMB` |
+| ⚫ Tierra común (`GND`) | `4×AA (−)` ambos rieles | Referencia común | `ESP32-C3 GND`, `TB6612FNG GND (×3)`, `L7805CV GND`, `R2 (47 kΩ)` |
+| 🛞 Motor Derecho Dirección/PWM A | `GPIO 3` (`3/A3`) | PWM Canal `0` (`LEDC`) | `TB6612FNG AIN1` *(salida `A01`/`A02`)* |
+| 🛞 Motor Derecho Dirección/PWM B | `GPIO 4` (`4/A4`) | PWM Canal `1` (`LEDC`) | `TB6612FNG AIN2` *(salida `A01`/`A02`)* |
+| 🛞 Motor Izquierdo Dirección/PWM A | `GPIO 1` (`1/A1`) | PWM Canal `2` (`LEDC`) | `TB6612FNG BIN1` *(salida `B01`/`B02`)* |
+| 🛞 Motor Izquierdo Dirección/PWM B | `GPIO 2` (`2/A2`) | PWM Canal `3` (`LEDC`) | `TB6612FNG BIN2` *(salida `B01`/`B02`)* |
+| 🔋 Sensor Batería (Divisor `100 kΩ / 47 kΩ`) | `GPIO 5` (`5/A5/ADC`)\* | `ADC2_CH0` | Punto medio del divisor resistivo (`1.92 V @ 6.0 V`) |
+| 💡 LED Estado BLE | `GPIO 8` | Digital `OUTPUT` (activo `LOW`) | LED azul integrado en el ESP32-C3 SuperMini |
 
-> \* **Nota para L298N:** Retira los *jumpers* de `ENA` y `ENB` para conectar allí `D26` y `D25` respectivamente. Recuerda **unir las tierras (GND)** de la batería de motores, el puente H y el ESP32. Si al programar el ESP32 por USB con `D12` conectado aparece un error de flasheo, desconecta `IN1` (`D12`) momentáneamente mientras cargas el código.
+> \* **Notas importantes de hardware:**  
+> 1. **`PWMA`, `PWMB` y `STBY` a `+5 V`:** En este circuito esos pines están fijos en alto, por eso el firmware genera PWM directamente sobre `AIN1`/`AIN2` y `BIN1`/`BIN2` usando 4 canales LEDC.  
+> 2. **Aviso sobre `GPIO 5` (`ADC2`) con BLE activo:** En el ESP32-C3, `GPIO 0..4` pertenecen a `ADC1` y `GPIO 5` es el único pin en `ADC2`. El radio BLE comparte recursos con `ADC2`, por lo que las lecturas analógicas en `GPIO 5` pueden fallar o saturarse mientras hay conexión BLE. El firmware valida las muestras para no enviar datos erróneos; si deseas telemetría de batería 100% continua, mueve el cable del divisor al pin libre **`GPIO 0` (`ADC1_CH0`)** y cambia `PIN_BATTERY_ADC = 0`.  
+> 3. **Alimentación:** Usa pilas AA alcalinas nuevas y une todas las tierras (`GND`). El archivo de diseño editable de Cirkit Designer está en [`circuit/bt-ble-circuit.ckt`](circuit/bt-ble-circuit.ckt).
 
 ---
 
 ## 🚀 Cómo se usa (Paso a paso)
 
-### Paso 1: Cargar el firmware BLE en el ESP32
+### Paso 1: Cargar el firmware BLE en el ESP32-C3 SuperMini
 
-Puedes subir el código al **ESP32-WROOM-32** usando **Arduino IDE** (opción más sencilla para principiantes) o **PlatformIO**.
+Puedes subir el código al **ESP32-C3 SuperMini** usando **Arduino IDE** (opción más sencilla para principiantes) o **PlatformIO**.
 
 #### Opción A: Cargar el código desde Arduino IDE (paso a paso)
 1. **Instala Arduino IDE** (se recomienda la versión **2.x** desde [arduino.cc](https://www.arduino.cc/en/software)).
@@ -108,38 +112,38 @@ Puedes subir el código al **ESP32-WROOM-32** usando **Arduino IDE** (opción m�
    - Abre **Herramientas → Placa → Gestor de Tarjetas…** (o el ícono de placas en la barra lateral).
    - Busca **`esp32`** e instala **esp32 by Espressif Systems**.
 4. **Crea el sketch con el firmware**:
-   - Abre **Archivo → Nuevo Sketch** (guárdalo por ejemplo como `ESP32_Rover_BLE`).
+   - Abre **Archivo → Nuevo Sketch** (guárdalo por ejemplo como `ESP32C3_Rover_BLE`).
    - Borra todo el contenido por defecto (`setup()` y `loop()` vacíos).
    - Copia todo el código de [`firmware_esp32/src/main.cpp`](firmware_esp32/src/main.cpp) y pégalo en el sketch.  
    *(No necesitas instalar librerías adicionales: `BLEDevice.h`, `BLEServer.h`, `BLE2902.h` y `Preferences.h` ya vienen incluidas con el paquete oficial de Espressif).*
-5. **Configura la placa y la partición Flash (muy importante para BLE)**:
-   - **Herramientas → Placa → esp32 → `ESP32 Dev Module`**.
-   - **Herramientas → Partition Scheme → `Huge APP (3MB No OTA/1MB SPIFFS)`** *(obligatorio para que el stack BLE quepa sin errores de memoria Flash)*.
+5. **Configura la placa ESP32-C3 SuperMini (muy importante para BLE y Serial USB)**:
+   - **Herramientas → Placa → esp32 → `ESP32C3 Dev Module`**.
+   - **Herramientas → USB CDC On Boot → `Enabled`** *(obligatorio para ver mensajes en el Monitor Serie por el puerto USB-C del SuperMini)*.
+   - **Herramientas → Partition Scheme → `Huge APP (3MB No OTA/1MB SPIFFS)`** *(recomendado para que el stack BLE quepa sin errores de memoria Flash)*.
    - **Herramientas → Upload Speed → `921600`** *(si falla la carga, bájalo a `115200`)*.
 6. **Conecta y selecciona el puerto USB**:
-   - Conecta tu ESP32 al computador con un cable USB **de datos** (no solo de carga).
-   - Selecciona el puerto en **Herramientas → Puerto** (en Windows suele ser `COM3`, `COM4`, etc.; en Linux `/dev/ttyUSB0`; en macOS `/dev/cu.usbserial-...`). Si no aparece, instala el driver USB-UART **CP2102** o **CH340** según tu placa.
+   - Conecta tu ESP32-C3 SuperMini al computador con un cable USB-C **de datos** (no solo de carga).
+   - Si no entra en modo carga automáticamente: mantén presionado **`BOOT`**, pulsa y suelta **`RST`**, y luego suelta **`BOOT`**.
+   - Selecciona el puerto en **Herramientas → Puerto** (en Windows `COMx`; en Linux `/dev/ttyACMx`; en macOS `/dev/cu.usbmodem...`).
 7. **Sube el programa**:
-   - Haz clic en el botón **Subir (→)**.
-   - Si en la consola inferior aparece `Connecting........_____.....` durante varios segundos, **mantén presionado el botón `BOOT`** de la placa ESP32 hasta que comience a mostrar el porcentaje de escritura (`Writing at 0x...`).
-   - *(Recordatorio: si tienes conectado el puente H y falla el inicio de carga, desconecta temporalmente el cable del pin `D12` mientras flasheas).*
+   - Haz clic en el botón **Subir (→)** y espera a que muestre `Hard resetting via RTS pin...`.
 8. **Verifica que esté funcionando**:
    - Abre **Herramientas → Monitor Serie** y selecciona **`115200` baudios** abajo a la derecha.
-   - Presiona el botón `EN` / `RST` del ESP32 y confirma que aparezca:
+   - Presiona **`RST`** y confirma que aparezca:
      ```text
      [BLE] Listo. Anunciando como "ESP32_ROVER" (NUS UUID: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E)
-     [LEDC] 2 canales (ENA/ENB) @ 2000 Hz, 10 bits (duty max = 1023)
+     [LEDC] 4 canales (AIN1/AIN2/BIN1/BIN2) @ 2000 Hz, 10 bits (duty max = 1023)
      ```
 
 #### Opción B: Cargar el código con PlatformIO
-1. Abre la carpeta `firmware_esp32/` en **VS Code con PlatformIO** (o usa la CLI `pio`).
-2. Conecta tu placa **ESP32-WROOM-32** por USB y ejecuta:
+1. Abre la carpeta `firmware_esp32/` en **VS Code con PlatformIO** (ya configurada para `esp32-c3-devkitm-1` con USB CDC).
+2. Conecta tu placa **ESP32-C3 SuperMini** por USB-C y ejecuta:
    ```bash
    cd firmware_esp32
    pio run --target upload
    pio device monitor
    ```
-3. Verifica en el monitor serial los mismos mensajes `[BLE] Listo...` y `[LEDC] 2 canales...`.
+3. Verifica en el monitor serial los mismos mensajes `[BLE] Listo...` y `[LEDC] 4 canales...`.
 
 ### Paso 2: Instalar (o compilar) la App Android
 La aplicación ya se encuentra compilada y lista para instalar:
@@ -176,7 +180,7 @@ La aplicación ya se encuentra compilada y lista para instalar:
   - Formatos alternativos configurables en la pestaña **ESP32**: `M:<izq>,<der>`, `<izq>,<der>`, `L<izq> R<der>`.
   - Configuración BLE persistente (NVS): `NAME:<nuevo_nombre>\n` (guarda el nombre y reinicia el ESP32) y `NAME_RESET\n` (restaura `ESP32_ROVER`).
 - **ESP32 ➡️ App — Característica TX (`6E400003-B5A3-F393-E0A9-E50E24DCCA9E`, `NOTIFY` / `READ`, cada 1000 ms):**
-  - Telemetría de batería: `BAT:<porcentaje>,V:<voltaje>\n` (ej. `BAT:84,V:7.92`).
+  - Telemetría de batería (`4×AA`): `BAT:<porcentaje>,V:<voltaje>\n` (ej. `BAT:82,V:5.95`).
   - Confirmación de renombrado: `NAME_OK:<nombre>\n` o `NAME_ERR:<detalle>\n`.
 
 ---

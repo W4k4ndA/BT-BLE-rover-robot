@@ -43,7 +43,7 @@
 
     <!-- Bluetooth Sheet -->
     <string name="bt_sheet_title">ENLACE BLUETOOTH BLE</string>
-    <string name="bt_sheet_subtitle">Escanea tu módulo ESP32-WROOM-32 (BLE UART)</string>
+    <string name="bt_sheet_subtitle">Escanea tu módulo ESP32-C3 SuperMini (BLE UART)</string>
     <string name="bt_scan_action">ESCANEAR</string>
     <string name="bt_scanning">ESCANEANDO…</string>
     <string name="bt_scanning_empty">Buscando dispositivos BLE cercanos…</string>
@@ -61,10 +61,10 @@
     <string name="protocol_sheet_title">CONSOLA Y PROTOCOLO ESP32</string>
     <string name="protocol_pwm_max">ESCALA PWM MÁXIMA</string>
     <string name="protocol_format_label">FORMATO DE COMANDO</string>
-    <string name="protocol_rx_format_hint">Telemetría soportada desde ESP32: BAT:85, B:85 o V:7.8</string>
+    <string name="protocol_rx_format_hint">Telemetría soportada desde ESP32: BAT:82,V:5.95 · BAT:82 · V:5.9</string>
     <string name="protocol_log_title">REGISTRO BLE EN VIVO</string>
     <string name="protocol_test_ping">ENVIAR PING DE PARO</string>
-    <string name="protocol_arduino_title">CÓDIGO DE REFERENCIA ESP32-WROOM-32 (BLE)</string>
+    <string name="protocol_arduino_title">CÓDIGO DE REFERENCIA ESP32-C3 SUPERMINI (BLE)</string>
     <string name="protocol_motor_calibration_title">CALIBRACIÓN DE MOTORES (SOFTWARE)</string>
     <string name="protocol_motor_mapping_label">ASIGNACIÓN IZQUIERDO / DERECHO</string>
     <string name="protocol_motor_mapping_hint">Define qué salida del ESP32 mueve cada rueda si quedaron cruzadas en el puente H.</string>

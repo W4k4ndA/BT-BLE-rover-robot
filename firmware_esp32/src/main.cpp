@@ -1,11 +1,12 @@
 /**
  * ============================================================================
- *  ESP32-WROOM-32 // ROVER-MK1 - Firmware PlatformIO (Bluetooth Low Energy - BLE)
+ *  ESP32-C3 SUPERMINI // ROVER-MK1 - Firmware PlatformIO (BLE NUS + TB6612FNG)
  * ============================================================================
  *  Descripción:
  *    Controlador de tracción diferencial para carrito robótico con motores TT,
- *    comunicado bidireccionalmente con la app Android "ESP32 Rover" mediante
- *    Bluetooth Low Energy (BLE) usando el perfil Nordic UART Service (NUS).
+ *    driver SparkFun TB6612FNG y alimentación 4xAA (6.0 V nominal) + L7805CV (5 V),
+ *    comunicado bidireccionalmente con la app Android "esp32-BLE-rover-movile"
+ *    mediante Bluetooth Low Energy (BLE) usando Nordic UART Service (NUS).
  *
  *  Perfil BLE GATT (Nordic UART Service):
  *    - Service UUID : 6E400001-B5A3-F393-E0A9-E50E24DCCA9E
@@ -20,22 +21,21 @@
  *         - "L<izq> R<der>\n"    (formato espacio)
  *       Rango esperado desde la app: -100..+100 (preseleccionado por defecto; configurable en APP_MAX_PWM).
  *
- *    2. Generación de PWM por hardware mediante el periférico LEDC del ESP32:
- *         - 2 canales PWM independientes (Canales 0 y 1) para ENA y ENB.
- *         - 4 pines digitales de salida (IN1, IN2, IN3, IN4) para el sentido.
- *         - Resolución de 10 bits (rango de ciclo de trabajo: 0 a 1023).
- *         - Frecuencia de 2000 Hz (2 kHz), óptima para motores DC tipo TT
- *           con puente H L298N.
+ *    2. Generación de PWM por hardware (LEDC del ESP32-C3):
+ *         - 4 canales PWM independientes (0..3) aplicados directo a AIN1/AIN2 y BIN1/BIN2,
+ *           ya que en circuit/bt-ble-circuit.ckt PWMA, PWMB y STBY están fijos a +5 V.
+ *         - Resolución de 10 bits (ciclo de trabajo: 0 a 1023) @ 2000 Hz (2 kHz).
  *
  *    3. Telemetría de batería en tiempo real (ESP32 -> App Android vía BLE Notify):
- *         - Lectura calibrada en milivoltios por ADC1 (GPIO 34) con filtro EMA.
+ *         - Divisor resistivo 100 kOhm / 47 kOhm hacia GPIO 5 (tal como en bt-ble-circuit.ckt).
+ *         - NOTA: En ESP32-C3, GPIO 5 es ADC2_CH0 y puede fallar con BLE activo;
+ *           se valida cada lectura y se recomienda mover el cable a GPIO 0 (ADC1_CH0).
  *         - Envío periódico en formato "BAT:<porcentaje>,V:<voltaje>\n".
  *
  *    4. Seguridad (Failsafe):
- *         - Detención inmediata de los 2 canales PWM y los 4 pines de dirección
- *           si se pierde el enlace BLE o expira el Watchdog.
- *         - Reinicio automático del advertising BLE tras desconexión para
- *           permitir reconexión inmediata desde la app.
+ *         - Detención inmediata de los 4 canales PWM si se pierde el enlace BLE o
+ *           expira el Watchdog (1000 ms).
+ *         - Reinicio automático del advertising BLE tras desconexión.
  * ============================================================================
  */
 
@@ -48,13 +48,14 @@
 #include <cctype>
 #include <cstring>
 
-// Verifica en tiempo de compilación que el chip tenga soporte BLE/Bluedroid habilitado
-#if !defined(CONFIG_BT_ENABLED) || !defined(CONFIG_BLUEDROID_ENABLED)
-#error "Bluetooth BLE no está habilitado en la configuración de esta placa ESP32."
+// Verifica en tiempo de compilación que el chip tenga soporte BLE habilitado
+// (compatible con Bluedroid en v2.x/v3.x y NimBLE en cores v3.3+ para ESP32-C3)
+#if !defined(CONFIG_BT_ENABLED) || (!defined(CONFIG_BLUEDROID_ENABLED) && !defined(CONFIG_BT_NIMBLE_ENABLED))
+#error "Bluetooth BLE no está habilitado en la configuración de esta placa ESP32-C3."
 #endif
 
 // ============================================================================
-// 1. CONFIGURACIÓN BLE GATT (NORDIC UART SERVICE) Y HARDWARE (ESP32-WROOM-32)
+// 1. CONFIGURACIÓN BLE GATT (NUS) Y HARDWARE (ESP32-C3 SUPERMINI + TB6612FNG)
 // ============================================================================
 
 // Nombre visible en el escaneo BLE de la app Android.
@@ -67,41 +68,44 @@ static constexpr const char* NUS_SERVICE_UUID = "6E400001-B5A3-F393-E0A9-E50E24D
 static constexpr const char* NUS_RX_CHAR_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"; // App -> ESP32
 static constexpr const char* NUS_TX_CHAR_UUID = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"; // ESP32 -> App
 
-// Pines para puente H L298N (4 salidas digitales de dirección + 2 PWM Enable):
-//   - Motor Derecho:   IN1 -> D12, IN2 -> D13, ENA (PWM Canal 0) -> D26
-//   - Motor Izquierdo: IN3 -> D14, IN4 -> D27, ENB (PWM Canal 1) -> D25
+// Pines EXACTOS según circuit/bt-ble-circuit.ckt (ESP32-C3 SuperMini -> TB6612FNG):
+//   - PWMA, PWMB y STBY están cableados fijos a +5 V (salida del regulador L7805CV).
+//   - Por ello la velocidad se regula aplicando PWM directamente sobre AIN1/AIN2 y BIN1/BIN2.
+//   - Canal A (Motor Derecho):   AIN1 -> GPIO 3, AIN2 -> GPIO 4  (salidas A01 / A02)
+//   - Canal B (Motor Izquierdo): BIN1 -> GPIO 1, BIN2 -> GPIO 2  (salidas B01 / B02)
+//   Nota: Si alguna rueda gira al revés o los lados quedan cruzados, corrígelo
+//   desde la calibración por software de la app sin tocar cables.
+static constexpr uint8_t PIN_AIN1 = 3; // GPIO 3 (3/A3) -> TB6612FNG AIN1 (Motor Derecho A)
+static constexpr uint8_t PIN_AIN2 = 4; // GPIO 4 (4/A4) -> TB6612FNG AIN2 (Motor Derecho B)
+static constexpr uint8_t PIN_BIN1 = 1; // GPIO 1 (1/A1) -> TB6612FNG BIN1 (Motor Izquierdo A)
+static constexpr uint8_t PIN_BIN2 = 2; // GPIO 2 (2/A2) -> TB6612FNG BIN2 (Motor Izquierdo B)
+
+// LED azul integrado del ESP32-C3 SuperMini (GPIO 8, lógica ACTIVA EN LOW)
+static constexpr uint8_t PIN_STATUS_LED = 8;
+static constexpr bool    STATUS_LED_ACTIVE_LOW = true;
+
+// Pin ADC del divisor resistivo de batería según circuit/bt-ble-circuit.ckt:
+//   +BATT (4xAA) -> R1 (100 kOhm) -> GPIO 5 -> R2 (47 kOhm) -> GND
 //
-// NOTA DE HARDWARE SOBRE GPIO 12 (D12):
-//   GPIO 12 es un pin de arranque ("strapping pin") en el ESP32. Los pines IN1..IN4
-//   del L298N son entradas de alta impedancia y normalmente arrancan sin problema;
-//   sin embargo, si al cargar código por USB ves un error de arranque/flash,
-//   desconecta temporalmente D12 durante el flasheo.
-static constexpr uint8_t PIN_IN1 = 12; // D12 -> Dirección A Motor Derecho
-static constexpr uint8_t PIN_IN2 = 13; // D13 -> Dirección B Motor Derecho
-                                       // Están invertidos respecto al circuito debido a que el motor giraba al revés
-
-static constexpr uint8_t PIN_IN3 = 14; // D14 -> Dirección A Motor Izquierdo
-static constexpr uint8_t PIN_IN4 = 27; // D27 -> Dirección B Motor Izquierdo
-static constexpr uint8_t PIN_ENA = 26; // D26 -> Canal 0 LEDC (Velocidad Motor Derecho)
-static constexpr uint8_t PIN_ENB = 25; // D25 -> Canal 1 LEDC (Velocidad Motor Izquierdo)
-
-// LED integrado de la placa DevKit v1 (indicador visual de conexión BLE)
-static constexpr uint8_t PIN_STATUS_LED = 2;
-
-// Pin ADC1 para medir el voltaje de la batería mediante un divisor resistivo.
-// IMPORTANTE: Usamos GPIO 34 (ADC1_CH6) y NO pines de ADC2 (GPIO 0,2,4,12..15,25..27),
-// ya que en el ESP32 el controlador ADC2 entra en conflicto con el radio Wi-Fi/BT.
-static constexpr uint8_t PIN_BATTERY_ADC = 34;
+// AVISO IMPORTANTE SOBRE ESP32-C3:
+//   En el ESP32-C3, GPIO 0..4 pertenecen a ADC1 y GPIO 5 es el único pin en ADC2 (ADC2_CH0).
+//   Con el radio BLE activo, ADC2 puede fallar o devolver valores saturados.
+//   Este firmware valida cada lectura para evitar reportar basura; si quieres telemetría
+//   continua y 100% fiable con BLE activo, mueve el cable del divisor a GPIO 0 (ADC1_CH0)
+//   y cambia PIN_BATTERY_ADC a 0.
+static constexpr uint8_t PIN_BATTERY_ADC = 5;
 
 // ============================================================================
-// 2. CONFIGURACIÓN DEL DRIVER LEDC (PWM POR HARDWARE)
+// 2. CONFIGURACIÓN DEL DRIVER LEDC (PWM POR HARDWARE - 4 CANALES)
 // ============================================================================
 
-// Solo 2 canales LEDC asignados para controlar la velocidad vía ENA y ENB
-static constexpr uint8_t LEDC_CH_ENA = 0;
-static constexpr uint8_t LEDC_CH_ENB = 1;
+// 4 canales LEDC independientes (el ESP32-C3 dispone de 6 canales: 0..5)
+static constexpr uint8_t LEDC_CH_AIN1 = 0;
+static constexpr uint8_t LEDC_CH_AIN2 = 1;
+static constexpr uint8_t LEDC_CH_BIN1 = 2;
+static constexpr uint8_t LEDC_CH_BIN2 = 3;
 
-// Frecuencia PWM de 2000 Hz (2 kHz), óptima para motores TT con L298N
+// Frecuencia PWM de 2000 Hz (2 kHz), óptima para motores TT con TB6612FNG
 static constexpr uint32_t PWM_FREQ_HZ = 2000;
 
 // Resolución de 10 bits -> valores válidos de duty cycle de 0 a 1023 (2^10 - 1)
@@ -116,18 +120,19 @@ static constexpr int APP_MAX_PWM = 100;
 static constexpr uint16_t TT_MIN_START_DUTY = 220;
 
 // ============================================================================
-// 3. CONFIGURACIÓN DE TELEMETRÍA DE BATERÍA Y SEGURIDAD (FAILSAFE)
+// 3. CONFIGURACIÓN DE TELEMETRÍA DE BATERÍA (4xAA) Y SEGURIDAD (FAILSAFE)
 // ============================================================================
 
-// Divisor de tensión para batería 2S LiPo / Li-Ion (6.4 V descargada .. 8.4 V llena)
-static constexpr float DIVIDER_R1_KOHM = 97.9f; // valor medido real de la resistencia de 100K
-static constexpr float DIVIDER_R2_KOHM = 46.2f; // valor medido real de la resistencia de 47K
+// Divisor de tensión de circuit/bt-ble-circuit.ckt: R1 = 100 kOhm, R2 = 47 kOhm
+// (Reemplaza por valores medidos con multímetro si deseas mayor precisión)
+static constexpr float DIVIDER_R1_KOHM = 100.0f;
+static constexpr float DIVIDER_R2_KOHM = 47.0f;
 static constexpr float BATTERY_DIVIDER_FACTOR =
     (DIVIDER_R1_KOHM + DIVIDER_R2_KOHM) / DIVIDER_R2_KOHM;
 
-// Umbrales de voltaje para cálculo de porcentaje (ajusta según tu paquete: 2S vs 3S)
-static constexpr float BATTERY_MIN_VOLTS = 6.00f; // 0% (3.0V por celda en 2S)
-static constexpr float BATTERY_MAX_VOLTS = 8.40f; // 100% (4.2V por celda en 2S)
+// Umbrales para paquete de 4 pilas AA alcalinas en serie (6.0 V nominal / 6.4 V nuevas)
+static constexpr float BATTERY_MIN_VOLTS = 4.00f; // 0% (1.0 V por pila bajo carga)
+static constexpr float BATTERY_MAX_VOLTS = 6.40f; // 100% (1.6 V por pila nueva)
 
 // Intervalo de envío de telemetría hacia la app móvil (ms)
 static constexpr unsigned long TELEMETRY_INTERVAL_MS = 1000UL;
@@ -208,22 +213,23 @@ uint16_t mapAppSpeedTo10BitDuty(int speedMag) {
 }
 
 void driveSingleMotor(int signedSpeed,
-                      uint8_t pinInA, uint8_t pinInB,
-                      uint8_t pinPwm, uint8_t chPwm) {
+                      uint8_t pinInA, uint8_t chInA,
+                      uint8_t pinInB, uint8_t chInB) {
+    // Con PWMA/PWMB y STBY fijos a +5 V en el TB6612FNG:
+    //   - Avance  : IN1 = PWM, IN2 = 0   (CW / coast)
+    //   - Reversa : IN1 = 0,   IN2 = PWM (CCW / coast)
+    //   - Paro    : IN1 = 0,   IN2 = 0   (Stop / high-Z)
     if (signedSpeed > 0) {
         const uint16_t duty = mapAppSpeedTo10BitDuty(signedSpeed);
-        digitalWrite(pinInB, LOW);
-        digitalWrite(pinInA, HIGH);
-        writeLedcDuty(pinPwm, chPwm, duty);
+        writeLedcDuty(pinInB, chInB, 0);
+        writeLedcDuty(pinInA, chInA, duty);
     } else if (signedSpeed < 0) {
         const uint16_t duty = mapAppSpeedTo10BitDuty(-signedSpeed);
-        digitalWrite(pinInA, LOW);
-        digitalWrite(pinInB, HIGH);
-        writeLedcDuty(pinPwm, chPwm, duty);
+        writeLedcDuty(pinInA, chInA, 0);
+        writeLedcDuty(pinInB, chInB, duty);
     } else {
-        writeLedcDuty(pinPwm, chPwm, 0);
-        digitalWrite(pinInA, LOW);
-        digitalWrite(pinInB, LOW);
+        writeLedcDuty(pinInA, chInA, 0);
+        writeLedcDuty(pinInB, chInB, 0);
     }
 }
 
@@ -231,10 +237,10 @@ void applyMotorCommands(int leftSpeed, int rightSpeed) {
     currentLeftCmd  = constrain(leftSpeed, -APP_MAX_PWM, APP_MAX_PWM);
     currentRightCmd = constrain(rightSpeed, -APP_MAX_PWM, APP_MAX_PWM);
 
-    // Canal B (IN3/IN4/ENB) mueve la rueda izquierda física y Canal A (IN1/IN2/ENA)
-    // la derecha física.
-    driveSingleMotor(currentLeftCmd,  PIN_IN3, PIN_IN4, PIN_ENB, LEDC_CH_ENB);
-    driveSingleMotor(currentRightCmd, PIN_IN1, PIN_IN2, PIN_ENA, LEDC_CH_ENA);
+    // Canal B (BIN1/BIN2 -> GPIO 1/2) mueve la rueda izquierda física
+    // Canal A (AIN1/AIN2 -> GPIO 3/4) mueve la rueda derecha física
+    driveSingleMotor(currentLeftCmd,  PIN_BIN1, LEDC_CH_BIN1, PIN_BIN2, LEDC_CH_BIN2);
+    driveSingleMotor(currentRightCmd, PIN_AIN1, LEDC_CH_AIN1, PIN_AIN2, LEDC_CH_AIN2);
 }
 
 void stopAllMotors() {
@@ -481,13 +487,23 @@ void processBleInput() {
 // 9. MEDICIÓN Y ENVÍO DE TELEMETRÍA DE BATERÍA EN TIEMPO REAL
 // ============================================================================
 
-float readFilteredBatteryVoltage() {
+bool readFilteredBatteryVoltage(float& outVolts) {
     uint32_t sumMilliVolts = 0;
+    int validSamples = 0;
     constexpr int SAMPLES = 8;
     for (int i = 0; i < SAMPLES; ++i) {
-        sumMilliVolts += analogReadMilliVolts(PIN_BATTERY_ADC);
+        const uint32_t mv = analogReadMilliVolts(PIN_BATTERY_ADC);
+        // Descarta lecturas inválidas/saturadas (p. ej. si ADC2 entra en conflicto con BLE en GPIO 5)
+        if (mv >= 200U && mv <= 2900U) {
+            sumMilliVolts += mv;
+            ++validSamples;
+        }
     }
-    const float pinVolts = (static_cast<float>(sumMilliVolts) / SAMPLES) / 1000.0f;
+    if (validSamples == 0) {
+        return false;
+    }
+
+    const float pinVolts = (static_cast<float>(sumMilliVolts) / validSamples) / 1000.0f;
     const float instantBatVolts = pinVolts * BATTERY_DIVIDER_FACTOR;
 
     if (!batteryFilterInitialized) {
@@ -496,7 +512,8 @@ float readFilteredBatteryVoltage() {
     } else {
         filteredBatteryVolts = (0.20f * instantBatVolts) + (0.80f * filteredBatteryVolts);
     }
-    return filteredBatteryVolts;
+    outVolts = filteredBatteryVolts;
+    return true;
 }
 
 int computeBatteryPercentage(float volts) {
@@ -512,8 +529,12 @@ void sendBatteryTelemetryIfDue(unsigned long nowMs) {
     }
     lastTelemetryMs = nowMs;
 
-    const float volts = readFilteredBatteryVoltage();
-    const int pct     = computeBatteryPercentage(volts);
+    float volts = 0.0f;
+    if (!readFilteredBatteryVoltage(volts)) {
+        Serial.println("[TELEMETRIA] Lectura ADC no disponible (si usas GPIO 5/ADC2 con BLE, mueve el divisor a GPIO 0/ADC1).");
+        return;
+    }
+    const int pct = computeBatteryPercentage(volts);
 
     // Formato exacto esperado por TelemetryParser.kt en la app Android
     char telemetryMsg[40];
@@ -567,31 +588,28 @@ void setupBleServer(const String& deviceName) {
                   deviceName.c_str(), NUS_SERVICE_UUID);
 }
 
+void setStatusLed(bool on) {
+    const uint8_t level = STATUS_LED_ACTIVE_LOW ? (on ? LOW : HIGH) : (on ? HIGH : LOW);
+    digitalWrite(PIN_STATUS_LED, level);
+}
+
 void setup() {
     Serial.begin(115200);
     delay(200);
-    Serial.println("\n=== INICIANDO ESP32 ROVER-MK1 BLE (PlatformIO) ===");
+    Serial.println("\n=== INICIANDO ESP32-C3 SUPERMINI ROVER-MK1 BLE (TB6612FNG) ===");
 
     pinMode(PIN_STATUS_LED, OUTPUT);
-    digitalWrite(PIN_STATUS_LED, LOW);
+    setStatusLed(false);
 
-    // Configurar atenuación ADC a 11 dB (rango lineal hasta ~3.1V en el pin)
+    // Configurar atenuación ADC a 11 dB (rango lineal hasta ~2.5-3.1 V en el pin)
     analogReadResolution(12);
     analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);
 
-    // Configurar los 4 pines digitales de dirección del puente H como salida
-    pinMode(PIN_IN1, OUTPUT);
-    pinMode(PIN_IN2, OUTPUT);
-    pinMode(PIN_IN3, OUTPUT);
-    pinMode(PIN_IN4, OUTPUT);
-    digitalWrite(PIN_IN1, LOW);
-    digitalWrite(PIN_IN2, LOW);
-    digitalWrite(PIN_IN3, LOW);
-    digitalWrite(PIN_IN4, LOW);
-
-    // Inicializar únicamente los 2 canales LEDC para ENA y ENB a 2000 Hz y 10 bits (0..1023)
-    setupLedcChannel(PIN_ENA, LEDC_CH_ENA, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
-    setupLedcChannel(PIN_ENB, LEDC_CH_ENB, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
+    // Inicializar los 4 canales LEDC para AIN1/AIN2 y BIN1/BIN2 @ 2000 Hz y 10 bits (0..1023)
+    setupLedcChannel(PIN_AIN1, LEDC_CH_AIN1, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
+    setupLedcChannel(PIN_AIN2, LEDC_CH_AIN2, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
+    setupLedcChannel(PIN_BIN1, LEDC_CH_BIN1, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
+    setupLedcChannel(PIN_BIN2, LEDC_CH_BIN2, PWM_FREQ_HZ, PWM_RESOLUTION_BITS);
 
     // Garantizar motores completamente detenidos antes de abrir el servidor BLE
     stopAllMotors();
@@ -600,7 +618,7 @@ void setup() {
     activeBtDeviceName = loadSavedBluetoothName();
 
     setupBleServer(activeBtDeviceName);
-    Serial.printf("[LEDC] 2 canales (ENA/ENB) @ %lu Hz, %u bits (duty max = %u)\n",
+    Serial.printf("[LEDC] 4 canales (AIN1/AIN2/BIN1/BIN2) @ %lu Hz, %u bits (duty max = %u)\n",
                   static_cast<unsigned long>(PWM_FREQ_HZ),
                   PWM_RESOLUTION_BITS,
                   PWM_MAX_DUTY);
@@ -613,8 +631,8 @@ void loop() {
     const unsigned long nowMs = millis();
     const bool connectedNow = deviceConnected;
 
-    // Indicador visual de estado en el LED integrado de la placa
-    digitalWrite(PIN_STATUS_LED, connectedNow ? HIGH : LOW);
+    // Indicador visual de estado en el LED azul integrado del ESP32-C3 SuperMini (activo LOW)
+    setStatusLed(connectedNow);
 
     if (connectedNow) {
         // 1. Procesar comandos entrantes de dirección y velocidad desde la característica BLE RX

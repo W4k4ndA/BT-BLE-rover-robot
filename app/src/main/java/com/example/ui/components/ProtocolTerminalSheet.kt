@@ -82,7 +82,7 @@ class RxCb : public BLECharacteristicCallbacks {
     if (lIdx >= 0 && rIdx > lIdx) {
       int l = cmd.substring(lIdx + 2, rIdx).toInt();
       int r = cmd.substring(rIdx + 3).toInt();
-      // IN3/IN4 + ENB (ch 1) para izq; IN1/IN2 + ENA (ch 0) para der
+      // TB6612FNG (PWMA/PWMB/STBY a +5V): BIN1/BIN2 (GPIO 1/2) izq; AIN1/AIN2 (GPIO 3/4) der
     }
   }
 };
@@ -505,7 +505,7 @@ fun ProtocolTerminalSheet(
                 }
             }
 
-            // ESP32-WROOM-32 Reference Code Card
+            // ESP32-C3 SuperMini Reference Code Card
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

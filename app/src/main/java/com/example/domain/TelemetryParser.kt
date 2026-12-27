@@ -8,11 +8,11 @@ data class ParsedBatteryUpdate(
 )
 
 /**
- * Analiza las tramas ASCII de telemetría enviadas por el ESP32-WROOM-32 vía BLE (notificaciones GATT).
+ * Analiza las tramas ASCII de telemetría enviadas por el ESP32-C3 SuperMini vía BLE (notificaciones GATT).
  *
  * ¿Por qué soportar múltiples formatos?
  * Permite que la app funcione de inmediato con nuestro firmware PlatformIO
- * ("BAT:85,V:7.84") y también con sketches simples personalizados ("85%", "V:7.8").
+ * ("BAT:82,V:5.95") y también con sketches simples personalizados ("82%", "V:5.9").
  */
 object TelemetryParser {
 
